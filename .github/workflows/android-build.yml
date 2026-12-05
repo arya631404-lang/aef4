@@ -16,21 +16,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate Gradle project root
+      - name: Unpack ZIP if needed & Locate Gradle project
         id: locate
         run: |
           if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
             echo "dir=." >> "$GITHUB_OUTPUT"
-          else
-            FOUND=$(find . -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
-            if [ -z "$FOUND" ]; then
-              echo "ERROR: settings.gradle.kts not found anywhere in repository. Make sure all files from the ZIP are committed and pushed."
-              exit 1
-            fi
-            DIR=$(dirname "$FOUND")
-            echo "Found Gradle project in: $DIR"
-            echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          FOUND=$(find . -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -n "$FOUND" ]; then
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Neither settings.gradle.kts nor a .zip file was found in the repository."
+            exit 1
+          fi
+
+          echo "Extracting $ZIP_FILE ..."
+          mkdir -p extracted_project
+          unzip -o "$ZIP_FILE" -d extracted_project
+
+          FOUND=$(find ./extracted_project -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "ERROR: settings.gradle.kts not found inside $ZIP_FILE."
+            exit 1
+          fi
+
+          DIR=$(dirname "$FOUND")
+          echo "Found Gradle project in: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
